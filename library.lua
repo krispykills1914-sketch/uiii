@@ -1,25 +1,30 @@
---!strict
--- spectral — a clean, animated, responsive UI library for Roblox.
---
--- Layout: sidebar (grouped tabs; collapses to an icon rail on narrow screens), top bar (page
--- title + description + menu key) and one or two columns of collapsible group boxes. Elements:
--- toggle, checkbox, slider, dropdown (single / multi, searchable), button, textbox, keybind
--- (keycaps), colorpicker (popup: saturation/brightness, hue, hex, rgb, recents), label,
--- paragraph, divider. Toggles and checkboxes can carry a keybind and/or colorpicker. Most
--- elements accept a `tooltip`. Every element given a `flag` is mirrored in `Library.flags`, so
--- configs can be saved/loaded.
---
--- Icons are Lucide (lucide.dev, ISC licence) rendered by tools/generate_assets.py and embedded
--- below as base64 PNGs, together with a few shapes (shadow, notification bodies); they are
--- written to disk and loaded through getcustomasset.
 
-local CoreGui = game:GetService("CoreGui")
-local GuiService = game:GetService("GuiService")
-local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
+
+if not LVP_OBFUSCATED then
+	loadstring(game:HttpGet("https://luavmp.xyz/sdk.lua"))()
+end
+
+local cloneref = cloneref or function(instance: any): any
+	return instance
+end
+
+local CoreGui = cloneref(game:GetService("CoreGui"))
+local GuiService = cloneref(game:GetService("GuiService"))
+local HttpService = cloneref(game:GetService("HttpService"))
+local Players = cloneref(game:GetService("Players"))
+local RunService = cloneref(game:GetService("RunService"))
+local TweenService = cloneref(game:GetService("TweenService"))
+local UserInputService = cloneref(game:GetService("UserInputService"))
+local Workspace = cloneref(game:GetService("Workspace"))
+
+local gethui = gethui
+local writefile = writefile
+local readfile = readfile
+local isfolder = isfolder
+local makefolder = makefolder
+local getcustomasset = getcustomasset
+local listfiles = listfiles
+local setclipboard = setclipboard
 
 export type Side = "left" | "right"
 export type KeybindMode = "toggle" | "hold"
@@ -318,6 +323,7 @@ local currentScale = 1
 -- helpers ---------------------------------------------------------------------------------
 
 local function create(className: string, properties: { [string]: any }, children: { Instance }?): any
+	LVP_ATTRIBUTES(VM(SWIFT))
 	local instance: any = Instance.new(className)
 	for key, value in properties do
 		if key ~= "Parent" then
@@ -334,12 +340,14 @@ local function create(className: string, properties: { [string]: any }, children
 end
 
 local function tween(instance: Instance, goal: { [string]: any }, info: TweenInfo?): Tween
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	local animation = TweenService:Create(instance, info or FAST, goal)
 	animation:Play()
 	return animation
 end
 
 local function connect(signal: RBXScriptSignal, callback: (...any) -> ()): RBXScriptConnection
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	local connection = signal:Connect(callback)
 	connections[#connections + 1] = connection
 	return connection
@@ -350,15 +358,17 @@ local function onTheme(callback: () -> ())
 	callback()
 end
 
-local function getViewport(): Vector2
-	local camera = workspace.CurrentCamera
+local getViewport = LVP_NO_VIRTUALIZE(function(): Vector2
+	LVP_ATTRIBUTES(INLINE, NO_UPVALUES)
+	local camera = Workspace.CurrentCamera
 	return if camera then camera.ViewportSize else Vector2.new(1280, 720)
-end
+end)
 
-local function getTopInset(): number
+local getTopInset = LVP_NO_VIRTUALIZE(function(): number
+	LVP_ATTRIBUTES(INLINE, NO_UPVALUES)
 	local inset = GuiService:GetGuiInset()
 	return inset.Y
-end
+end)
 
 local function onViewport(callback: (Vector2) -> ())
 	viewportListeners[#viewportListeners + 1] = callback
@@ -366,10 +376,12 @@ local function onViewport(callback: (Vector2) -> ())
 end
 
 local function lighten(color: Color3, amount: number): Color3
+	LVP_ATTRIBUTES(VM(SWIFT), INLINE)
 	return color:Lerp(Color3.new(1, 1, 1), amount)
 end
 
 local function darken(color: Color3, amount: number): Color3
+	LVP_ATTRIBUTES(VM(SWIFT), INLINE)
 	return color:Lerp(Color3.new(0, 0, 0), amount)
 end
 
@@ -522,29 +534,33 @@ local function onHover(object: GuiObject, onEnter: () -> (), onLeave: () -> ())
 end
 
 -- Screen-space pointer position that matches AbsolutePosition in an IgnoreGuiInset gui.
-local function getPointer(input: InputObject?): Vector2
+local getPointer = LVP_NO_VIRTUALIZE(function(input: InputObject?): Vector2
+	LVP_ATTRIBUTES(INLINE, NO_UPVALUES)
 	if input and input.UserInputType == Enum.UserInputType.Touch then
 		return Vector2.new(input.Position.X, input.Position.Y) + GuiService:GetGuiInset()
 	end
 	return UserInputService:GetMouseLocation()
-end
+end)
 
-local function isPrimaryInput(input: InputObject): boolean
+local isPrimaryInput = LVP_NO_VIRTUALIZE(function(input: InputObject): boolean
+	LVP_ATTRIBUTES(INLINE)
 	return input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch
-end
+end)
 
-local function isInside(object: GuiObject, point: Vector2): boolean
+local isInside = LVP_NO_VIRTUALIZE(function(object: GuiObject, point: Vector2): boolean
+	LVP_ATTRIBUTES(INLINE)
 	local position, size = object.AbsolutePosition, object.AbsoluteSize
 	return point.X >= position.X
 		and point.X <= position.X + size.X
 		and point.Y >= position.Y
 		and point.Y <= position.Y + size.Y
-end
+end)
 
 -- Routes pointer movement to `onMove` until the input that started the drag is released.
 -- Touch drags follow only their own finger, so a second touch never hijacks the drag.
 local function beginDrag(input: InputObject, onMove: (Vector2) -> (), onEnd: (() -> ())?)
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	activeDrag = onMove
 	activeDragEnd = onEnd
 	activeDragInput = input
@@ -629,6 +645,7 @@ local function getKeyName(value: KeyValue?): string
 end
 
 local function formatNumber(value: number, decimals: number): string
+	LVP_ATTRIBUTES(VM(SWIFT), INLINE)
 	return string.format(`%.{decimals}f`, value)
 end
 
@@ -640,7 +657,8 @@ for i = 1, #BASE64_ALPHABET do
 	base64Lookup[string.byte(BASE64_ALPHABET, i)] = i - 1
 end
 
-local function decodeBase64(input: string): string
+local decodeBase64 = LVP_NO_VIRTUALIZE(function(input: string): string
+	LVP_ATTRIBUTES(NO_UPVALUES)
 	local clean = string.gsub(input, "[^%w%+/]", "")
 	local length = #clean
 	local remainder = length % 4
@@ -655,6 +673,7 @@ local function decodeBase64(input: string): string
 		local d = base64Lookup[string.byte(clean, i + 3) or 0] or 0
 		local chunk = a * 262144 + b * 4096 + c * 64 + d
 		for shift = 16, 0, -8 do
+			LVP_ATTRIBUTES(UNROLL)
 			if cursor >= outputLength then
 				break
 			end
@@ -663,9 +682,10 @@ local function decodeBase64(input: string): string
 		end
 	end
 	return buffer.tostring(output)
-end
+end)
 
 local function loadAssets()
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	if typeof(writefile) ~= "function" or typeof(getcustomasset) ~= "function" then
 		return
 	end
@@ -735,6 +755,7 @@ end
 -- tooltip ---------------------------------------------------------------------------------
 
 local function hideTooltip()
+	LVP_ATTRIBUTES(NO_UPVALUES)
 	tooltipToken += 1
 	if tooltip and tooltip.isVisible then
 		tooltip.isVisible = false
@@ -742,12 +763,13 @@ local function hideTooltip()
 	end
 end
 
-local function moveTooltip()
+local moveTooltip = LVP_NO_VIRTUALIZE(function()
+	LVP_ATTRIBUTES(NO_UPVALUES)
 	if tooltip and tooltip.isVisible then
 		local pointer = UserInputService:GetMouseLocation()
 		tooltip.canvas.Position = UDim2.fromOffset(pointer.X + 14, pointer.Y + 18)
 	end
-end
+end)
 
 -- `text` may be a function so the tip can depend on state (e.g. only while the rail is shown).
 local function attachTooltip(target: GuiObject, text: any)
@@ -821,6 +843,7 @@ end
 -- input -----------------------------------------------------------------------------------
 
 local function endDrag()
+	LVP_ATTRIBUTES(NO_UPVALUES)
 	local onEnd = activeDragEnd
 	activeDrag = nil
 	activeDragEnd = nil
@@ -834,6 +857,7 @@ local function endDrag()
 end
 
 local function onInputBegan(input: InputObject, _gameProcessed: boolean)
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	if openPopup and isPrimaryInput(input) then
 		local pointer = getPointer(input)
 		if not isInside(openPopup.frame, pointer) and not isInside(openPopup.anchor, pointer) then
@@ -889,7 +913,8 @@ local function onInputBegan(input: InputObject, _gameProcessed: boolean)
 	end
 end
 
-local function onInputChanged(input: InputObject)
+local onInputChanged = LVP_NO_VIRTUALIZE(function(input: InputObject)
+	LVP_ATTRIBUTES(NO_UPVALUES)
 	local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
 	if isMouseMove then
 		moveTooltip()
@@ -905,9 +930,10 @@ local function onInputChanged(input: InputObject)
 	elseif isMouseMove then
 		activeDrag(getPointer(input))
 	end
-end
+end)
 
 local function onInputEnded(input: InputObject)
+	LVP_ATTRIBUTES(VM(SWIFT), NO_UPVALUES)
 	local dragInput = activeDragInput
 	if activeDrag and dragInput then
 		local isTouchDrag = dragInput.UserInputType == Enum.UserInputType.Touch
@@ -951,6 +977,7 @@ local function ensureGui(): ScreenGui
 	connect(UserInputService.InputEnded, onInputEnded)
 	-- alt-tabbing mid-hold never delivers InputEnded, so let go of everything here
 	connect(UserInputService.WindowFocusReleased, function()
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		if activeDrag then
 			endDrag()
 		end
@@ -958,9 +985,10 @@ local function ensureGui(): ScreenGui
 			keybind:_release()
 		end
 	end)
-	local camera = workspace.CurrentCamera
+	local camera = Workspace.CurrentCamera
 	if camera then
 		connect(camera:GetPropertyChangedSignal("ViewportSize"), function()
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			local viewport = getViewport()
 			for _, listener in viewportListeners do
 				listener(viewport)
@@ -1330,6 +1358,7 @@ local function createColorpicker(swatchParent: Instance, options: ColorpickerOpt
 	addSheen(swatch, 4, 0.55)
 
 	local function render()
+		LVP_ATTRIBUTES(VM(SWIFT), INLINE, NO_UPVALUES)
 		local color = Color3.fromHSV(hue, saturation, brightness)
 		picker.value = color
 		swatch.BackgroundColor3 = color
@@ -1338,7 +1367,8 @@ local function createColorpicker(swatchParent: Instance, options: ColorpickerOpt
 		end
 	end
 
-	local function commit()
+	local commit = LVP_NO_VIRTUALIZE(function()
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		render()
 		if options.flag then
 			Library.flags[options.flag] = picker.value
@@ -1346,9 +1376,10 @@ local function createColorpicker(swatchParent: Instance, options: ColorpickerOpt
 		if options.callback then
 			task.spawn(options.callback, picker.value)
 		end
-	end
+	end)
 
 	function picker:set(color: Color3)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		hue, saturation, brightness = color:ToHSV()
 		commit()
 	end
@@ -1437,6 +1468,7 @@ local function createColorpicker(swatchParent: Instance, options: ColorpickerOpt
 		-- hue
 		local hueKeypoints = {}
 		for i = 0, 6 do
+			LVP_ATTRIBUTES(UNROLL)
 			hueKeypoints[#hueKeypoints + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV(i / 6, 1, 1))
 		end
 		local hueBar = create("TextButton", {
@@ -1563,29 +1595,33 @@ local function createColorpicker(swatchParent: Instance, options: ColorpickerOpt
 		end
 
 		svBox.InputBegan:Connect(function(input: InputObject)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			if not isPrimaryInput(input) then
 				return
 			end
 			tween(svCursor, { Size = UDim2.fromOffset(16, 16) })
-			beginDrag(input, function(pointer: Vector2)
+			beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+				LVP_ATTRIBUTES(NO_UPVALUES)
 				local position, size = svBox.AbsolutePosition, svBox.AbsoluteSize
 				saturation = math.clamp((pointer.X - position.X) / size.X, 0, 1)
 				brightness = 1 - math.clamp((pointer.Y - position.Y) / size.Y, 0, 1)
 				commit()
-			end, function()
+			end), function()
 				tween(svCursor, { Size = UDim2.fromOffset(12, 12) }, SMOOTH)
 			end)
 		end)
 
 		hueBar.InputBegan:Connect(function(input: InputObject)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			if not isPrimaryInput(input) then
 				return
 			end
 			tween(hueKnob, { Size = UDim2.fromOffset(17, 17) })
-			beginDrag(input, function(pointer: Vector2)
+			beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+				LVP_ATTRIBUTES(NO_UPVALUES)
 				hue = math.clamp((pointer.X - hueBar.AbsolutePosition.X) / hueBar.AbsoluteSize.X, 0, 0.999)
 				commit()
-			end, function()
+			end), function()
 				tween(hueKnob, { Size = UDim2.fromOffset(14, 14) }, SMOOTH)
 			end)
 		end)
@@ -2285,7 +2321,8 @@ function Section.slider(self: Section, options: SliderOptions): any
 		tween(track, { BackgroundColor3 = if isHovered or isDragging then theme.elementHover else theme.element })
 	end
 
-	local function setValue(value: number, isFromDrag: boolean?)
+	local setValue = LVP_NO_VIRTUALIZE(function(value: number, isFromDrag: boolean?)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		local snapped = math.floor(value / increment + 0.5) * increment
 		snapped = math.clamp(snapped, options.min, options.max)
 		local changed = snapped ~= slider.value
@@ -2304,7 +2341,7 @@ function Section.slider(self: Section, options: SliderOptions): any
 		if options.callback and (changed or not isFromDrag) then
 			task.spawn(options.callback, snapped)
 		end
-	end
+	end)
 
 	function slider:set(value: number)
 		setValue(value)
@@ -2315,15 +2352,18 @@ function Section.slider(self: Section, options: SliderOptions): any
 	end
 
 	hitbox.InputBegan:Connect(function(input: InputObject)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		if not isPrimaryInput(input) then
 			return
 		end
 		isDragging = true
 		renderState()
-		beginDrag(input, function(pointer: Vector2)
+		beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			local alpha = math.clamp((pointer.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
 			setValue(options.min + (options.max - options.min) * alpha, true)
-		end, function()
+		end), function()
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			isDragging = false
 			renderState()
 		end)
@@ -3154,7 +3194,8 @@ local function createMobileButton(window: Window, gui: ScreenGui)
 	local scale = create("UIScale", { Parent = holder })
 
 	local current = Vector2.zero
-	local function clampPosition(position: Vector2): Vector2
+	local clampPosition = LVP_NO_VIRTUALIZE(function(position: Vector2): Vector2
+		LVP_ATTRIBUTES(INLINE, NO_UPVALUES)
 		local viewport = getViewport()
 		local half = size / 2
 		local top = getTopInset() + margin + half
@@ -3162,8 +3203,9 @@ local function createMobileButton(window: Window, gui: ScreenGui)
 			math.clamp(position.X, margin + half, math.max(margin + half, viewport.X - margin - half)),
 			math.clamp(position.Y, top, math.max(top, viewport.Y - margin - half))
 		)
-	end
+	end)
 	local function snapToSide(isInstant: boolean?)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		local viewport = getViewport()
 		local target = clampPosition(Vector2.new(if current.X < viewport.X / 2 then 0 else viewport.X, current.Y))
 		current = target
@@ -3179,6 +3221,7 @@ local function createMobileButton(window: Window, gui: ScreenGui)
 	end)
 
 	button.InputBegan:Connect(function(input: InputObject)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		if not isPrimaryInput(input) then
 			return
 		end
@@ -3186,7 +3229,8 @@ local function createMobileButton(window: Window, gui: ScreenGui)
 		local origin = current
 		local hasMoved = false
 		tween(scale, { Scale = 0.92 }, FAST)
-		beginDrag(input, function(pointer: Vector2)
+		beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			local delta = pointer - start
 			if not hasMoved and delta.Magnitude > DRAG_THRESHOLD then
 				hasMoved = true
@@ -3196,7 +3240,8 @@ local function createMobileButton(window: Window, gui: ScreenGui)
 				current = clampPosition(origin + delta)
 				holder.Position = UDim2.fromOffset(current.X, current.Y)
 			end
-		end, function()
+		end), function()
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			tween(scale, { Scale = 1 }, SMOOTH)
 			if hasMoved then
 				snapToSide()
@@ -3604,16 +3649,18 @@ function Window.new(options: WindowOptions): Window
 	-- dragging: brand area + top bar, kept on screen
 	for _, handle in { brand, topbar } do
 		handle.InputBegan:Connect(function(input: InputObject)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			if not isPrimaryInput(input) then
 				return
 			end
 			local start = getPointer(input)
 			local origin = Vector2.new(holder.Position.X.Offset, holder.Position.Y.Offset)
-			beginDrag(input, function(pointer: Vector2)
+			beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+				LVP_ATTRIBUTES(NO_UPVALUES)
 				local position = window:_clampPosition(origin + (pointer - start))
 				holder.Position = UDim2.fromOffset(position.X, position.Y)
 				window._position = holder.Position
-			end)
+			end))
 		end)
 	end
 
@@ -3632,6 +3679,7 @@ function Window.new(options: WindowOptions): Window
 end
 
 function Window._clampPosition(self: Window, center: Vector2): Vector2
+	LVP_ATTRIBUTES(VM(SWIFT), INLINE, NO_UPVALUES)
 	local viewport = getViewport()
 	local half = self._holder.AbsoluteSize / 2
 	local top = getTopInset()
@@ -4430,7 +4478,8 @@ function Library:watermark(isVisible: boolean, title: string?)
 	tween(canvas, { GroupTransparency = 0 }, SMOOTH)
 
 	local frames, elapsed = 0, 0
-	connect(RunService.Heartbeat, function(dt: number)
+	connect(RunService.Heartbeat, LVP_NO_VIRTUALIZE(function(dt: number)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		frames += 1
 		elapsed += dt
 		if elapsed < 0.5 then
@@ -4442,7 +4491,7 @@ function Library:watermark(isVisible: boolean, title: string?)
 			pingLabel.Text = `{math.floor(player:GetNetworkPing() * 1000 + 0.5)} ms`
 		end
 		timeLabel.Text = os.date("%H:%M") :: string
-	end)
+	end))
 end
 
 -- Floating, draggable list of every toggle keybind and whether it is on.
@@ -4540,12 +4589,14 @@ function Library:keybindList(isVisible: boolean)
 	})
 
 	header.InputBegan:Connect(function(input: InputObject)
+		LVP_ATTRIBUTES(NO_UPVALUES)
 		if not isPrimaryInput(input) then
 			return
 		end
 		local start = getPointer(input)
 		local startPosition = canvas.Position
-		beginDrag(input, function(pointer: Vector2)
+		beginDrag(input, LVP_NO_VIRTUALIZE(function(pointer: Vector2)
+			LVP_ATTRIBUTES(NO_UPVALUES)
 			local delta = pointer - start
 			canvas.Position = UDim2.new(
 				startPosition.X.Scale,
@@ -4553,7 +4604,7 @@ function Library:keybindList(isVisible: boolean)
 				startPosition.Y.Scale,
 				startPosition.Y.Offset + delta.Y
 			)
-		end)
+		end))
 	end)
 
 	keybindPanel = { canvas = canvas, list = list, empty = empty, count = count, rows = {} }
